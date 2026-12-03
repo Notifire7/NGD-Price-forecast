@@ -116,6 +116,39 @@ def flcl_month(ws, r, g, problems, where):
     return row
 
 
+def apply_adjust(row, g, ws, r, add):
+    """สมมติฐานเพิ่มเติมที่ผู้ใช้สั่ง (groups.json -> assumption.adjustments)
+    บวกค่าเนื้อก๊าซ (Commodity Charge / Sn) เพิ่ม add บาท/MMBtu ทุก Block ทุกกลุ่ม
+    FL-CL: Floor = ราคา Cogen(+3) จึงบวก add ตาม, Ceiling คงสัดส่วน Ceiling/Floor เดิมของไฟล์
+    แล้วเลือกใช้ Floor / ราคาตามสูตร / Ceiling ใหม่ตามหลักเดิม"""
+    r2 = lambda v: None if v is None else round(v + add, 2)
+    if g["kind"] == "cogen":
+        row["Sn"], row["price"] = r2(row["Sn"]), r2(row["price"])
+    elif g["kind"] == "block":
+        for b in row["blocks"]:
+            b["Sn"], b["price"] = r2(b["Sn"]), r2(b["price"])
+    else:
+        c = g["cols"]
+        flo = raw(ws, r, c["floor"])
+        cls = [raw(ws, r, x["col"]) for x in c["ceilings"]]
+        nflo = flo + add
+        ncls = [cl / flo * nflo for cl in cls]
+        row["floor"] = round(nflo, 2)
+        row["ceilings"] = [round(x, 2) for x in ncls]
+        for b in row["blocks"]:
+            b["Sn"], b["price"] = r2(b["Sn"]), r2(b["price"])
+            p = b["price"]
+            b["applied"], b["bound"] = [], []
+            for cl in ncls:
+                if p < nflo:
+                    b["applied"].append(round(nflo, 2)); b["bound"].append("FL")
+                elif p > cl:
+                    b["applied"].append(round(cl, 2)); b["bound"].append("CL")
+                else:
+                    b["applied"].append(p); b["bound"].append("")
+    row["adj"] = add
+
+
 def find_month_rows(ws, year, start_row):
     rows = {}
     for r in range(start_row, ws.max_row + 1):
@@ -203,8 +236,22 @@ def main():
         y, m = (int(x) for x in args.actual_through.split("-"))
         override = ym(y, m)
 
+    # สมมติฐานเพิ่มเติมนอกไฟล์ Marketing (ตั้งใน groups.json -> assumption) เช่น Ft 2 tier
+    asm = cfg.get("assumption") or {}
+    ADJ = []
+    for a in asm.get("adjustments", []):
+        y1, m1 = (int(x) for x in a["from"].split("-"))
+        y2, m2 = (int(x) for x in a["to"].split("-"))
+        ADJ.append((ym(y1, m1), ym(y2, m2), float(a["add_sn"]), a))
+    src = args.xlsx.split("/")[-1]
+    if asm.get("source_tag"):
+        src = src.rsplit(".", 1)[0] + "_" + asm["source_tag"]
+
     out = {"year": year, "end_year": end_year, "as_of": as_of.strftime("%Y-%m-%d"),
-           "source_file": args.xlsx.split("/")[-1], "unit": "THB/MMBTU", "groups": []}
+           "source_file": src, "source_xlsx": args.xlsx.split("/")[-1],
+           "unit": "THB/MMBTU", "groups": []}
+    if ADJ:
+        out["adjustments"] = [a for *_, a in ADJ]
 
     problems, warnings = [], []
 
@@ -295,6 +342,9 @@ def main():
                                        if g["kind"] == "cogen"
                                        else [row["Cn"]] + [b["price"] for b in row["blocks"]])):
                 warnings.append(f"{g['name']} {MON[m-1]} {y}: มีช่องว่างในไฟล์ต้นทาง")
+            for lo, hi, add, _ in ADJ:
+                if lo <= ym(y, m) <= hi:
+                    apply_adjust(row, g, ws, r, add)
             rec["months"].append(row)
 
         out["groups"].append(rec)
@@ -313,6 +363,13 @@ def main():
     span = f"{year}" if end_year == year else f"ม.ค. {year} – ธ.ค. {end_year}"
     print(f"ข้อมูล ณ   : {as_of.strftime('%d %b %Y')}   ช่วงที่ดึง: {span}")
     print(f"เขียนไปที่ : {args.out}\n")
+    for lo, hi, add, a in ADJ:
+        print(f"  ** สมมติฐานเพิ่ม: บวก Commodity Charge {add:+g} บาท/MMBtu ทุกกลุ่ม ทุก Block "
+              f"{MON[lo % 12]} {lo // 12} – {MON[hi % 12]} {hi // 12}  ({a.get('note', '')})")
+    if asm.get("source_tag"):
+        print(f"  ** ที่มาบนหน้าเว็บ: {src}")
+    if ADJ or asm.get("source_tag"):
+        print()
     for rec in out["groups"]:
         act = [x for x in rec["months"] if x["status"] == "actual"]
         n = len(act)

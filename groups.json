@@ -240,5 +240,17 @@
       }
     }
   ],
-  "_flcl_comment": "กลุ่ม FL-CL: ราคาตามสูตร Block ถ้าต่ำกว่า Floor ใช้ Floor สูงกว่า Ceiling ใช้ Ceiling · apply = คอลัมน์ Apply Block 1-5 ของไฟล์ ใช้ตรวจว่าตรรกะตรงกับ Marketing · apply_for = คอลัมน์ Apply อิง Ceiling ตัวไหน (BGC อิง 10%)"
+  "_flcl_comment": "กลุ่ม FL-CL: ราคาตามสูตร Block ถ้าต่ำกว่า Floor ใช้ Floor สูงกว่า Ceiling ใช้ Ceiling · apply = คอลัมน์ Apply Block 1-5 ของไฟล์ ใช้ตรวจว่าตรรกะตรงกับ Marketing · apply_for = คอลัมน์ Apply อิง Ceiling ตัวไหน (BGC อิง 10%)",
+  "_assumption_comment": "สมมติฐานเพิ่มเติมนอกไฟล์ Marketing ที่ผู้ใช้สั่ง (ธ.ค. 2026): Ft 2 tier ภาครัฐยังไม่ประกาศ — บวก Commodity Charge ทุกกลุ่มทุก Block ช่วงที่กำหนด และต่อท้ายที่มาด้วย source_tag · ลบหัวข้อ assumption ทิ้งเมื่อไม่ใช้แล้ว",
+  "assumption": {
+    "source_tag": "manageLNG",
+    "adjustments": [
+      {
+        "from": "2027-01",
+        "to": "2027-04",
+        "add_sn": 60,
+        "note": "Ft 2 tier — สมมติฐาน manageLNG รอภาครัฐประกาศ"
+      }
+    ]
+  }
 }
