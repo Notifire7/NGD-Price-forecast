@@ -74,6 +74,10 @@ def main():
 
     meta = {k: data[k] for k in ("year", "as_of", "source_file", "unit")}
     meta["end_year"] = data.get("end_year", data["year"])
+    # ให้หน้าเว็บขึ้นหมายเหตุช่วงที่บวกสมมติฐาน (ไม่ส่ง note ภายในออกไป)
+    if data.get("adjustments"):
+        meta["adjustments"] = [{k: a[k] for k in ("from", "to", "add_sn")}
+                               for a in data["adjustments"]]
 
     # ---- ห่อพวงกุญแจด้วยรหัสผ่าน (salt ร่วม -> ฝั่ง browser คำนวณ PBKDF2 ครั้งเดียว)
     salt = os.urandom(16)
